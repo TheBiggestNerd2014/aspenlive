@@ -19,7 +19,7 @@
 #define MyAppProjectFileDesc "AspenLive Project File"
 #define MyAppPublisher "The Biggest Studios"
 #define MyAppExeName "aspenlive.exe"
-#define FreezeSrc "..\build\{#PY_EXE_DIR}"
+#define FreezeSrc "..\build\" + PY_EXE_DIR
 ; Already-packed payloads: skip LZMA so ISCC does not burn CPU re-deflating them.
 #define AlreadyPacked "*.png,*.jpg,*.jpeg,*.gif,*.webp,*.ico,*.mp3,*.mp4,*.mkv,*.wav,*.zip,*.7z,*.gz,*.xz,*.pdf,*.woff,*.woff2"
 
