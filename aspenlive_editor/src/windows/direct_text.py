@@ -576,7 +576,12 @@ class DirectTextController(QObject):
         self.editor.blockSignals(False)
 
     def resize_edit_box(self, mode, local, origin):
-        """Widen/tall the frame in the editor without changing font size."""
+        """Widen/tall the frame in the editor without changing font size.
+
+        Placement follows alignment: center keeps the box centered, left keeps
+        the left edge, right keeps the right edge. Height always grows from
+        the vertical center so the letters do not jump upward or downward.
+        """
         if self.draft is None or not isinstance(origin, dict):
             return
         old_w, old_h = origin["width"], origin["height"]
@@ -585,27 +590,20 @@ class DirectTextController(QObject):
         project_h = max(64, int(get_app().project.get("height") or 1080))
         x, y = local.x(), local.y()
         new_w, new_h = old_w, old_h
-        shift_x = shift_y = 0.0
         if mode in ("left", "top_left", "bottom_left"):
             new_w = max(64, min(project_w, int(round(old_w - (x - start_x)))))
-            shift_x = float(old_w - new_w)
         elif mode in ("right", "top_right", "bottom_right"):
             new_w = max(64, min(project_w, int(round(old_w + (x - start_x)))))
+        height_drag = mode in ("top", "bottom", "top_left", "top_right", "bottom_left", "bottom_right")
         if mode in ("top", "top_left", "top_right"):
             new_h = max(32, min(project_h, int(round(old_h - (y - start_y)))))
-            shift_y = float(old_h - new_h)
         elif mode in ("bottom", "bottom_left", "bottom_right"):
             new_h = max(32, min(project_h, int(round(old_h + (y - start_y)))))
-        # Restore press-time placement, then apply this frame's left/top shift once.
-        self.original["location_x"] = copy.deepcopy(origin["location_x"])
-        self.original["location_y"] = copy.deepcopy(origin["location_y"])
-        if shift_x or shift_y:
-            self._shift_edit_origin(shift_x, shift_y)
+
+        # Reflow at the new width first so wrapping can change height.
         self.draft["width"] = new_w
-        if mode in ("top", "bottom", "top_left", "top_right", "bottom_left", "bottom_right"):
+        if height_drag:
             self.box_height_floor = new_h
-            self.draft["height"] = new_h
-        # Reflow letters inside the new width; font_size is untouched.
         cursor = self.editor.textCursor()
         self.editor.blockSignals(True)
         text_document(self.draft, self.editor.document())
@@ -614,14 +612,33 @@ class DirectTextController(QObject):
             self.draft["height"] = max(content_h, int(self.box_height_floor))
         else:
             self.draft["height"] = content_h
-        self.editor.setFixedSize(self.draft["width"], self.draft["height"])
+        final_h = self.draft["height"]
+        self.editor.setFixedSize(self.draft["width"], final_h)
         self.editor.blockSignals(False)
         self.editor.setTextCursor(cursor)
+
+        dw = float(new_w - old_w)
+        dh = float(final_h - old_h)
+        align = self.draft.get("alignment", "center")
+        if align == "center":
+            shift_x = -dw * 0.5
+        elif align == "right":
+            shift_x = -dw
+        else:
+            # Left-aligned: left edge stays put unless the left grip moves it.
+            shift_x = float(old_w - new_w) if mode in ("left", "top_left", "bottom_left") else 0.0
+        shift_y = -dh * 0.5
+
+        # Restore press-time placement, then apply this frame's anchor shift once.
+        self.original["location_x"] = copy.deepcopy(origin["location_x"])
+        self.original["location_y"] = copy.deepcopy(origin["location_y"])
+        if shift_x or shift_y:
+            self._shift_edit_origin(shift_x, shift_y)
         self.update_geometry()
         self.refresh_properties()
 
     def _shift_edit_origin(self, dx_local, dy_local):
-        """Keep the opposite edges fixed when dragging left/top grips."""
+        """Nudge clip location so a local box-origin shift stays on screen."""
         if not dx_local and not dy_local:
             return
         before_data = copy.deepcopy(self.original)
