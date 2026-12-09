@@ -1433,46 +1433,47 @@ class ClipInteractionMixin:
         start = initial["start"]
         end = initial["end"]
         width = max(end - start, min_len)
-        pos = initial["position"]
+        clip_pos = float(initial["position"])
         static_mask = bool(context.get("static_mask"))
+        pointer_x = 0.0
         if target_edge_seconds is None:
-            pos = getattr(self, "_last_pos", None)
-            pointer_x = 0.0 if pos is None else pos.x()
+            pointer = getattr(self, "_last_pos", None)
+            pointer_x = 0.0 if pointer is None else pointer.x()
             pointer_x -= getattr(self, "_resize_pointer_offset_x", 0.0)
 
         if self._resize_edge == "left":
             if target_edge_seconds is not None:
-                delta_sec = target_edge_seconds - pos
+                delta_sec = target_edge_seconds - clip_pos
             else:
                 delta_sec = (pointer_x - rect.left()) / pps
             if target_edge_seconds is None and self.enable_snapping:
-                delta_sec = self.snap.snap_edge(pos, delta_sec)
+                delta_sec = self.snap.snap_edge(clip_pos, delta_sec)
             max_delta = width - min_len
             if delta_sec > max_delta:
                 delta_sec = max_delta
-            new_position = pos + delta_sec
+            new_position = clip_pos + delta_sec
             new_start = 0.0 if static_mask else start + delta_sec
             new_end = (width - delta_sec) if static_mask else end
             if new_position < 0:
                 new_position = 0
                 if static_mask:
-                    new_end = (pos + width) - new_position
+                    new_end = (clip_pos + width) - new_position
                 else:
-                    new_start = start + (new_position - pos)
+                    new_start = start + (new_position - clip_pos)
             rect_left = self.track_name_width + new_position * pps
         else:
             if target_edge_seconds is not None:
-                delta_sec = target_edge_seconds - (pos + width)
+                delta_sec = target_edge_seconds - (clip_pos + width)
             else:
                 delta_sec = (pointer_x - rect.right()) / pps
             if target_edge_seconds is None and self.enable_snapping:
-                delta_sec = self.snap.snap_edge(pos + width, delta_sec)
+                delta_sec = self.snap.snap_edge(clip_pos + width, delta_sec)
             min_delta = -(width - min_len)
             if delta_sec < min_delta:
                 delta_sec = min_delta
             new_start = 0.0 if static_mask else start
             new_end = (width + delta_sec) if static_mask else end + delta_sec
-            new_position = pos
+            new_position = clip_pos
             rect_left = self.track_name_width + new_position * pps
 
         rect_width = max(new_end - new_start, min_len) * pps
@@ -1495,7 +1496,7 @@ class ClipInteractionMixin:
         initial = context["initial"]
         start = initial["start"]
         end = initial["end"]
-        pos = initial["position"]
+        clip_pos = float(initial["position"])
         duration = initial["duration"]
         fps = self.fps_float or 1.0
         min_len = 1.0 / fps
@@ -1506,17 +1507,19 @@ class ClipInteractionMixin:
 
         if target_edge_seconds is None and (getattr(self, "_last_pos", None) is None or pps <= 0.0):
             geom_rect = QRectF(world_rect)
-            return geom_rect, start, end, pos
+            return geom_rect, start, end, clip_pos
 
         cursor_sec = target_edge_seconds
         if cursor_sec is None:
-            pos = getattr(self, "_last_pos", None)
-            pointer_x = 0.0 if pos is None else pos.x()
+            # Do not reuse clip_pos for the pointer — that shadowed the timeline
+            # position with a QPointF and broke every mouse edge-trim.
+            pointer = getattr(self, "_last_pos", None)
+            pointer_x = 0.0 if pointer is None else pointer.x()
             cursor_sec = self._seconds_from_x(pointer_x - getattr(self, "_resize_pointer_offset_x", 0.0))
         clip_span = max(end - start, min_len)
 
         if self._resize_edge == "left":
-            delta_sec = cursor_sec - pos
+            delta_sec = cursor_sec - clip_pos
             if target_edge_seconds is None and self.enable_snapping:
                 delta_sec = self._snap_trim_delta(delta_sec, edge="left", initial=initial)
             if overflow_enabled and max_duration is not None:
@@ -1524,7 +1527,7 @@ class ClipInteractionMixin:
                 min_delta = -start - extra_capacity
                 if delta_sec < min_delta:
                     delta_sec = min_delta
-            new_position = pos + delta_sec
+            new_position = clip_pos + delta_sec
             new_start = start + delta_sec
             new_end = end
 
@@ -1534,10 +1537,10 @@ class ClipInteractionMixin:
                 overflow = -new_start
                 new_start = 0.0
                 if not allow_left_overflow and not self.enable_timing:
-                    new_position = pos - start
+                    new_position = clip_pos - start
             if new_start > max_start:
                 new_start = max_start
-                new_position = pos + (max_start - start)
+                new_position = clip_pos + (max_start - start)
             if new_position < 0.0 and not self.enable_timing:
                 diff = -new_position
                 new_position = 0.0
@@ -1549,13 +1552,13 @@ class ClipInteractionMixin:
                 new_end = target_end
             rect_left = self.track_name_width + new_position * pps
         else:
-            timeline_right = pos + clip_span
+            timeline_right = clip_pos + clip_span
             delta_sec = cursor_sec - timeline_right
             if target_edge_seconds is None and self.enable_snapping:
                 delta_sec = self._snap_trim_delta(delta_sec, edge="right", initial=initial)
             new_end = end + delta_sec
             new_start = start
-            new_position = pos
+            new_position = clip_pos
 
             min_end = start + min_len
             if new_end < min_end:

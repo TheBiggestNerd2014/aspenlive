@@ -313,10 +313,10 @@ def render_text(style, root, black_background=False, device_scale=None):
 
 
 def bake_text_scale(clip_data, scale_x=1.0, scale_y=1.0, max_width=None):
-    """Fold preview scale into the text box so handle drags resize typography, not blur.
+    """Fold preview transform scale into font + box (outside the text editor).
 
-    Left/right drags only change box width (same font). Corner and vertical
-    drags scale the letters so the text stays sharp at the new size.
+    In-editor box drags change width/height only and never call this. Preview
+    handle drags use this so the letters grow or shrink with the box.
     """
     style = clip_data.get("direct_text")
     if not isinstance(style, dict):
@@ -326,25 +326,16 @@ def bake_text_scale(clip_data, scale_x=1.0, scale_y=1.0, max_width=None):
     if abs(sx - 1.0) < 1e-3 and abs(sy - 1.0) < 1e-3:
         return clip_data
     style = copy.deepcopy(style)
-    horizontal_only = abs(sy - 1.0) < 1e-3 and abs(sx - 1.0) >= 1e-3
-    vertical_only = abs(sx - 1.0) < 1e-3 and abs(sy - 1.0) >= 1e-3
-    if horizontal_only:
-        # Widen or narrow the box without growing the letters.
-        style["width"] = max(64, min(8192, int(round(float(style.get("width", 64)) * sx))))
-        if max_width:
-            style["width"] = min(style["width"], max(64, int(max_width)))
-    else:
-        uniform = sy if vertical_only else (sx * sy) ** 0.5
-        style["font_size"] = max(8, min(1000, int(round(float(style.get("font_size", 12)) * uniform))))
-        if not vertical_only:
-            style["width"] = max(64, min(8192, int(round(float(style.get("width", 64)) * sx))))
-            if max_width:
-                style["width"] = min(style["width"], max(64, int(max_width)))
-        for key in ("background_padding", "stroke_width", "border_width"):
-            if key in style:
-                style[key] = max(0, int(round(float(style[key]) * uniform)))
-        if "letter_spacing" in style:
-            style["letter_spacing"] = int(round(float(style["letter_spacing"]) * uniform))
+    uniform = (sx * sy) ** 0.5
+    style["font_size"] = max(8, min(1000, int(round(float(style.get("font_size", 12)) * uniform))))
+    style["width"] = max(64, min(8192, int(round(float(style.get("width", 64)) * sx))))
+    if max_width:
+        style["width"] = min(style["width"], max(64, int(max_width)))
+    for key in ("background_padding", "stroke_width", "border_width"):
+        if key in style:
+            style[key] = max(0, int(round(float(style[key]) * uniform)))
+    if "letter_spacing" in style:
+        style["letter_spacing"] = int(round(float(style["letter_spacing"]) * uniform))
     fit_height(style)
     data = apply_text(clip_data, style)
     data["scale_x"] = json.loads(openshot.Keyframe(1.0).Json())

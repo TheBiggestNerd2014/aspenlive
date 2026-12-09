@@ -4,7 +4,7 @@ import json
 
 from qt_api import (
     Qt, QEvent, QGraphicsScene, QGraphicsView, QTextEdit, QFrame, QPalette,
-    QColor, QAbstractButton, QPainter, QAbstractTextDocumentLayout,
+    QColor, QAbstractButton, QPainter, QAbstractTextDocumentLayout, QPen, QBrush,
     QRectF, QPointF, QSizeF, QObject, QTimer, QImage, QPixmap, QRunnable, QThreadPool, QWidget, pyqtSignal,
 )
 from classes.app import get_app
@@ -65,21 +65,113 @@ class SnapshotTask(QRunnable):
 
 
 class TextPreviewView(QGraphicsView):
-    """Paint the established native transform handles above the caret layer."""
+    """In-editor box outline + edge grips (box only; font stays put)."""
+
+    HANDLE_PX = 12.0
+
     def __init__(self, owner):
         super().__init__(owner.preview)
         self.owner = owner
+        self._box_mode = None
+        self._box_origin = None
+        self.setMouseTracking(True)
+
+    def _local_point(self, event):
+        return self.owner.proxy.mapFromScene(self.mapToScene(event.pos()))
+
+    def _handle_margin(self):
+        """Edge hit thickness in local box pixels (~HANDLE_PX on screen)."""
+        transform = self.owner.proxy.sceneTransform()
+        sx = max(abs(transform.m11()), abs(transform.m12()), 0.001)
+        sy = max(abs(transform.m22()), abs(transform.m21()), 0.001)
+        return self.HANDLE_PX / sx, self.HANDLE_PX / sy
+
+    def _edge_mode(self, local):
+        draft = self.owner.draft
+        if draft is None:
+            return None
+        w, h = float(draft["width"]), float(draft["height"])
+        hx, hy = self._handle_margin()
+        x, y = local.x(), local.y()
+        # Allow a little grab outside the box so thin boxes stay usable.
+        if x < -hx or y < -hy or x > w + hx or y > h + hy:
+            return None
+        left, right = x <= hx, x >= w - hx
+        top, bottom = y <= hy, y >= h - hy
+        if top and left:
+            return "top_left"
+        if top and right:
+            return "top_right"
+        if bottom and left:
+            return "bottom_left"
+        if bottom and right:
+            return "bottom_right"
+        if left:
+            return "left"
+        if right:
+            return "right"
+        if top:
+            return "top"
+        if bottom:
+            return "bottom"
+        return None
+
+    def _cursor_for_mode(self, mode):
+        return {
+            "left": Qt.SizeHorCursor, "right": Qt.SizeHorCursor,
+            "top": Qt.SizeVerCursor, "bottom": Qt.SizeVerCursor,
+            "top_left": Qt.SizeFDiagCursor, "bottom_right": Qt.SizeFDiagCursor,
+            "top_right": Qt.SizeBDiagCursor, "bottom_left": Qt.SizeBDiagCursor,
+        }.get(mode, Qt.IBeamCursor)
 
     def mousePressEvent(self, event):
         owner = self.owner
-        if owner is not None and owner.draft is not None:
-            point = owner.proxy.mapFromScene(self.mapToScene(event.pos()))
-            if not owner.proxy.contains(point):
+        if owner is not None and owner.draft is not None and event.button() == Qt.LeftButton:
+            local = self._local_point(event)
+            mode = self._edge_mode(local)
+            if mode:
+                self._box_mode = mode
+                self._box_origin = {
+                    "width": owner.draft["width"],
+                    "height": owner.draft["height"],
+                    "x": local.x(),
+                    "y": local.y(),
+                    "location_x": copy.deepcopy(owner.original["location_x"]),
+                    "location_y": copy.deepcopy(owner.original["location_y"]),
+                    "floor": owner.box_height_floor,
+                }
+                event.accept()
+                return
+            if not owner.proxy.contains(local):
                 # Clicking away keeps the text and returns to transform mode.
                 event.accept()
                 owner.finish(commit=True)
                 return
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        owner = self.owner
+        if owner is None or owner.draft is None:
+            return super().mouseMoveEvent(event)
+        local = self._local_point(event)
+        if self._box_mode and event.buttons() & Qt.LeftButton:
+            owner.resize_edit_box(self._box_mode, local, self._box_origin)
+            event.accept()
+            return
+        mode = self._edge_mode(local)
+        self.viewport().setCursor(self._cursor_for_mode(mode) if mode else Qt.IBeamCursor)
+        if mode:
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._box_mode and event.button() == Qt.LeftButton:
+            self._box_mode = None
+            self._box_origin = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def drawForeground(self, painter, rect):
         owner = self.owner
@@ -87,7 +179,6 @@ class TextPreviewView(QGraphicsView):
             return
         painter.save()
         painter.setTransform(owner.proxy.sceneTransform())
-        from qt_api import QPen
         painter.setBrush(Qt.NoBrush)
         border = float(owner.draft.get("border_width", 0))
         if border:
@@ -95,25 +186,36 @@ class TextPreviewView(QGraphicsView):
             # Square corners, matching the native reader.
             pen.setJoinStyle(Qt.MiterJoin)
             painter.setPen(pen)
-            rect = QRectF(border / 2, border / 2, owner.draft["width"] - border, owner.draft["height"] - border)
+            box = QRectF(border / 2, border / 2, owner.draft["width"] - border, owner.draft["height"] - border)
             corner = corner_radius(owner.draft)
             if corner:
-                # The outer edge follows the background's curve.
                 radius = max(0.0, corner - border / 2)
                 painter.setRenderHint(QPainter.Antialiasing)
-                painter.drawRoundedRect(rect, radius, radius)
+                painter.drawRoundedRect(box, radius, radius)
             else:
-                painter.drawRect(rect)
+                painter.drawRect(box)
         painter.restore()
-        # Typing and clip transforms are separate modes. Show the text box,
-        # without presenting resize/rotation handles that are inactive here.
+        # Box outline + grips: resize here changes the frame only, not the font.
         painter.save()
         painter.setTransform(owner.proxy.sceneTransform())
         pen = QPen(QColor("#66baff"), 1, Qt.DashLine)
         pen.setCosmetic(True)
         painter.setPen(pen)
         painter.setBrush(Qt.NoBrush)
-        painter.drawRect(QRectF(0, 0, owner.draft["width"], owner.draft["height"]))
+        w, h = float(owner.draft["width"]), float(owner.draft["height"])
+        painter.drawRect(QRectF(0, 0, w, h))
+        hx, hy = self._handle_margin()
+        grip = min(hx, hy, w * 0.45, h * 0.45)
+        painter.setBrush(QBrush(QColor("#c4a15a")))
+        pen = QPen(QColor("#1a1a1a"), 1)
+        pen.setCosmetic(True)
+        painter.setPen(pen)
+        for cx, cy in (
+            (0, 0), (w / 2, 0), (w, 0),
+            (0, h / 2), (w, h / 2),
+            (0, h), (w / 2, h), (w, h),
+        ):
+            painter.drawRect(QRectF(cx - grip / 2, cy - grip / 2, grip, grip))
         painter.restore()
 
 
@@ -188,6 +290,8 @@ class DirectTextController(QObject):
         # Tt commits a real clip at once; the typing commit joins that undo step.
         self.created_clip_id = self.create_transaction = None
         self.return_widget = None
+        # Manual box height floor while editing (font size stays put).
+        self.box_height_floor = None
         get_app().updates.add_listener(self)
 
     def _ensure_gui(self):
@@ -427,6 +531,7 @@ class DirectTextController(QObject):
         self.draft = evaluated_text_style(data, self.style_frame)
         self.original_style = copy.deepcopy(self.draft)
         self.original = data
+        self.box_height_floor = None
         if clip_id:
             self.window.timeline.AddSelectionJS(clip_id, "clip", True)
             self.window.TransformSignal.emit([clip_id])
@@ -462,9 +567,77 @@ class DirectTextController(QObject):
         palette.setColor(QPalette.Base, QColor(background))
         self.editor.setPalette(palette)
         self.editor.setStyleSheet("QTextEdit { background: %s; color: %s; padding: 0; border: none; }" % (background, self.draft["color"]))
-        self.draft["height"] = int(self.editor.document().size().height() + 1)
+        content_h = int(self.editor.document().size().height() + 1)
+        if self.box_height_floor is not None:
+            self.draft["height"] = max(content_h, int(self.box_height_floor))
+        else:
+            self.draft["height"] = content_h
         self.editor.setFixedSize(self.draft["width"], self.draft["height"])
         self.editor.blockSignals(False)
+
+    def resize_edit_box(self, mode, local, origin):
+        """Widen/tall the frame in the editor without changing font size."""
+        if self.draft is None or not isinstance(origin, dict):
+            return
+        old_w, old_h = origin["width"], origin["height"]
+        start_x, start_y = origin["x"], origin["y"]
+        project_w = max(64, int(get_app().project.get("width") or 1920))
+        project_h = max(64, int(get_app().project.get("height") or 1080))
+        x, y = local.x(), local.y()
+        new_w, new_h = old_w, old_h
+        shift_x = shift_y = 0.0
+        if mode in ("left", "top_left", "bottom_left"):
+            new_w = max(64, min(project_w, int(round(old_w - (x - start_x)))))
+            shift_x = float(old_w - new_w)
+        elif mode in ("right", "top_right", "bottom_right"):
+            new_w = max(64, min(project_w, int(round(old_w + (x - start_x)))))
+        if mode in ("top", "top_left", "top_right"):
+            new_h = max(32, min(project_h, int(round(old_h - (y - start_y)))))
+            shift_y = float(old_h - new_h)
+        elif mode in ("bottom", "bottom_left", "bottom_right"):
+            new_h = max(32, min(project_h, int(round(old_h + (y - start_y)))))
+        # Restore press-time placement, then apply this frame's left/top shift once.
+        self.original["location_x"] = copy.deepcopy(origin["location_x"])
+        self.original["location_y"] = copy.deepcopy(origin["location_y"])
+        if shift_x or shift_y:
+            self._shift_edit_origin(shift_x, shift_y)
+        self.draft["width"] = new_w
+        if mode in ("top", "bottom", "top_left", "top_right", "bottom_left", "bottom_right"):
+            self.box_height_floor = new_h
+            self.draft["height"] = new_h
+        # Reflow letters inside the new width; font_size is untouched.
+        cursor = self.editor.textCursor()
+        self.editor.blockSignals(True)
+        text_document(self.draft, self.editor.document())
+        content_h = int(self.editor.document().size().height() + 1)
+        if self.box_height_floor is not None:
+            self.draft["height"] = max(content_h, int(self.box_height_floor))
+        else:
+            self.draft["height"] = content_h
+        self.editor.setFixedSize(self.draft["width"], self.draft["height"])
+        self.editor.blockSignals(False)
+        self.editor.setTextCursor(cursor)
+        self.update_geometry()
+        self.refresh_properties()
+
+    def _shift_edit_origin(self, dx_local, dy_local):
+        """Keep the opposite edges fixed when dragging left/top grips."""
+        if not dx_local and not dy_local:
+            return
+        before_data = copy.deepcopy(self.original)
+        before_data["direct_text"] = copy.deepcopy(self.draft)
+        before = self.geometry(before_data).map(QPointF(0, 0))
+        after = self.geometry(before_data).map(QPointF(dx_local, dy_local))
+        viewport = self.preview.centeredViewport(self.preview.width(), self.preview.height())
+        for key, delta, dimension in (
+            ("location_x", after.x() - before.x(), viewport.width()),
+            ("location_y", after.y() - before.y(), viewport.height()),
+        ):
+            if abs(delta) < 1e-6:
+                continue
+            points = self.original[key]["Points"]
+            if len(points) == 1:
+                points[0]["co"]["Y"] += delta / max(dimension, 1)
 
     def geometry(self, data):
         import openshot
@@ -556,8 +729,11 @@ class DirectTextController(QObject):
                 scale_bake = bake_text_scale(
                     probe, sx, sy, max_width=get_app().project.get("width"))
                 style = copy.deepcopy(scale_bake["direct_text"])
+        location_changed = bool(
+            clip and any(self.original.get(key) != clip.data.get(key)
+                         for key in ("location_x", "location_y")))
         if (not self.clip_id and not style["text"].strip()) or (
-                clip and style == self.original_style and scale_bake is None):
+                clip and style == self.original_style and scale_bake is None and not location_changed):
             self.cancel(return_focus=True)
             return
         if self.clip_id and not clip:
@@ -588,17 +764,22 @@ class DirectTextController(QObject):
             else:
                 from classes.keyframe_editing import auto_keyframes_enabled
                 data = Clip.get(id=clip.id).data
-                changed_style = False
+                changed = False
                 for key in TEXT_ANIMATED:
                     if style.get(key) != self.original_style.get(key):
                         data = set_text_keyframe(data, key, style[key], self.style_frame,
                                                  auto_keyframes_enabled(self.window))
-                        changed_style = True
+                        changed = True
                 if scale_bake is not None:
                     data["scale_x"] = copy.deepcopy(scale_bake["scale_x"])
                     data["scale_y"] = copy.deepcopy(scale_bake["scale_y"])
-                    changed_style = True
-                if changed_style:
+                    changed = True
+                # Left/top box grips nudge placement so the opposite edge stays put.
+                for key in ("location_x", "location_y"):
+                    if self.original.get(key) != data.get(key):
+                        data[key] = copy.deepcopy(self.original[key])
+                        changed = True
+                if changed:
                     self.window.timeline.update_clip_data(data, only_basic_props=False, ignore_reader=False)
                 clip_id = clip.id
             self.last_clip_id = clip_id
@@ -656,6 +837,8 @@ class DirectTextController(QObject):
         self.draft[key] = value
         if key in ("font_size", "font_family", "font_bold", "font_italic", "letter_spacing",
                    "background_padding", "border_width", "text"):
+            # Font/padding changes refit the box; drop a manual height floor.
+            self.box_height_floor = None
             fit_width(self.draft, max_width=get_app().project.get("width"))
         cursor = self.editor.textCursor()
         self.layout_document()
@@ -803,7 +986,8 @@ class DirectTextController(QObject):
             return
         if apply_line_spacing(self.editor.document(), self.draft):
             return  # Spacing a new line changes the text again, which lands back here.
-        height = int(self.editor.document().size().height() + 1)
+        content_h = int(self.editor.document().size().height() + 1)
+        height = max(content_h, int(self.box_height_floor or 0)) if self.box_height_floor is not None else content_h
         if height != self.draft["height"]:
             # geometry() must see the draft height before and after; using only
             # original made before==after and the top edge jumped under center gravity.
@@ -929,6 +1113,7 @@ class DirectTextController(QObject):
         previous_clip = self.clip_id
         self.draft = self.original = self.clip_id = None
         self.created_clip_id = self.create_transaction = None
+        self.box_height_floor = None
         get_app().removeEventFilter(self)
         self.preview.clearTransformState()
         self.view.hide()
