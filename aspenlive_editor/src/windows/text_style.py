@@ -70,7 +70,7 @@ class TextStyleToolbar(QFrame):
         self.owner = owner
         self.setObjectName("textStyleBar")
         self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self.setToolTip(get_app()._tr("Enter to apply text, Shift+Enter for a new line, Escape to cancel"))
+        self.setToolTip(get_app()._tr("Enter to apply text, Shift+Enter for a new line, Escape to apply (cancels a new empty text)"))
         self.loading = False
         self._icon_color = QColor()
         self._color_value = "#ffffff"

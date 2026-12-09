@@ -5657,7 +5657,7 @@ class MainWindow(AssetKeyboardMixin, updates.UpdateWatcher, QMainWindow):
         self.actionDirectText = QAction(_("Tt — Add Text"), self)
         self.actionDirectText.setObjectName("actionDirectText")
         self.actionDirectText.setIcon(QIcon(os.path.join(info.PATH, "images", "tool-text.svg")))
-        self.actionDirectText.setToolTip(_("Add text at the playhead (Shift+T): Enter to apply, Shift+Enter for a new line, Escape to cancel"))
+        self.actionDirectText.setToolTip(_("Add text at the playhead (Shift+T): Enter to apply, Shift+Enter for a new line, Escape applies (cancels a new empty text)"))
         self.actionDirectText.triggered.connect(self.direct_text.arm)
         self.timelineToolbar.addAction(self.actionDirectText)
         self.actionText = QAction(_("Text"), self)

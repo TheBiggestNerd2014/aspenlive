@@ -10,11 +10,18 @@
 #ifndef PY_EXE_DIR
   #define PY_EXE_DIR "exe.mingw-3.8"
 #endif
+; iscc /DDevBuild=1 … — zip compression for local/CI smoke builds.
+#ifndef DevBuild
+  #define DevBuild "0"
+#endif
 
 #define MyAppName "AspenLive"
 #define MyAppProjectFileDesc "AspenLive Project File"
 #define MyAppPublisher "The Biggest Studios"
 #define MyAppExeName "aspenlive.exe"
+#define FreezeSrc "..\build\{#PY_EXE_DIR}"
+; Already-packed payloads: skip LZMA so ISCC does not burn CPU re-deflating them.
+#define AlreadyPacked "*.png,*.jpg,*.jpeg,*.gif,*.webp,*.ico,*.mp3,*.mp4,*.mkv,*.wav,*.zip,*.7z,*.gz,*.xz,*.pdf,*.woff,*.woff2"
 
 #include "isportable.iss"
 
@@ -37,8 +44,20 @@ ArchitecturesInstallIn64BitMode={#ONLY_64_BIT}
 ArchitecturesAllowed={#ONLY_64_BIT}
 ChangesAssociations=not PortableCheck
 ChangesEnvironment=not PortableCheck
-Compression=lzma
+#if DevBuild != "0"
+; Local/CI smoke builds only — size does not matter.
+Compression=zip
+SolidCompression=no
+#else
+; Keep solid lzma/max so the shipped installer stays well under ~400MB
+; (currently ~270MB). Speed ups that do not give up ratio: parallel LZMA
+; blocks (8, not 16 — lzma2/max+16 OOM'd here before), a separate compressor
+; process, and nocompression on already-packed media below. Prefer 64-bit ISCC.
+Compression=lzma/max
+LZMANumBlockThreads=8
+LZMAUseSeparateProcess=yes
 SolidCompression=yes
+#endif
 WizardStyle=modern
 WizardImageFile=wizard-side.bmp
 WizardSmallImageFile=wizard-logo.bmp
@@ -252,8 +271,26 @@ Root: HKLM; Subkey: "Software\Classes\AspenLiveProject\shell\open\command"; Valu
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\4BB0DCDC-BC24-49EC-8937-72956C33A470_is1"; ValueName: ""; Flags: deletekey;
 
 [Files]
-; Add all frozen files from cx_Freeze build
-Source: "..\build\{#PY_EXE_DIR}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+; Frozen cx_Freeze tree. Re-compressible files go through LZMA; already-packed
+; media/fonts are listed separately with nocompression.
+Source: "{#FreezeSrc}\*"; DestDir: "{app}"; Excludes: "{#AlreadyPacked}"; Flags: ignoreversion recursesubdirs
+Source: "{#FreezeSrc}\*.png"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.jpg"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.jpeg"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.gif"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.webp"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.ico"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.mp3"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.mp4"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.mkv"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.wav"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.zip"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.7z"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.gz"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.xz"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.pdf"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.woff"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
+Source: "{#FreezeSrc}\*.woff2"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs nocompression skipifsourcedoesntexist
 
 [Icons]
 Name: "{commonprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Check: not WizardNoIcons;

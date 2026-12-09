@@ -920,9 +920,10 @@ std::string Clip::PropertiesJSON(int64_t requested_frame) const {
 	// Add the parentClipObject's properties
 	if (parentClipObject)
 	{
-		// Convert Clip's frame position to Timeline's frame position
-		long clip_start_position = round(Position() * info.fps.ToDouble()) + 1;
-		long clip_start_frame = (Start() * info.fps.ToDouble()) + 1;
+		// Convert Clip's frame position to Timeline's frame position (same llround as GetFrame)
+		const double fps = info.fps.ToDouble();
+		const long clip_start_position = static_cast<long>(std::llround(Position() * fps)) + 1;
+		const long clip_start_frame = static_cast<long>(std::llround(Start() * fps)) + 1;
 		double timeline_frame_number = requested_frame + clip_start_position - clip_start_frame;
 
 		// Correct the parent Clip Object properties by the clip's reference system
@@ -1502,8 +1503,9 @@ std::shared_ptr<Frame> Clip::GetAudioContextFrame(int64_t number)
         sample_number = mapper->AdjustFrameNumber(number);
     const int samples = Frame::GetSamplesPerFrame(sample_number, reader->info.fps,
         reader->info.sample_rate, reader->info.channels);
-    const auto first = static_cast<int64_t>(std::round(Start() * reader->info.fps.ToDouble())) + 1;
-    const auto last = static_cast<int64_t>(std::round(End() * reader->info.fps.ToDouble()));
+    const double reader_fps = reader->info.fps.ToDouble();
+    const auto first = static_cast<int64_t>(std::llround(Start() * reader_fps)) + 1;
+    const auto last = static_cast<int64_t>(std::llround(End() * reader_fps));
     if (number < first || number > last) {
         auto frame = std::make_shared<Frame>(number, samples, reader->info.channels);
         frame->SampleRate(reader->info.sample_rate);
@@ -2008,13 +2010,11 @@ int64_t Clip::adjust_timeline_framenumber(int64_t clip_frame_number) {
 		start = parent->Start();
 	}
 
-	// Adjust start frame and position based on parent clip.
-	// This ensures the same frame # is used by mapped readers and clips,
-	// when calculating samples per frame.
-	// Thus, this prevents gaps and mismatches in # of samples.
-	int64_t clip_start_frame = (start * info.fps.ToDouble()) + 1;
-	int64_t clip_start_position = round(position * info.fps.ToDouble()) + 1;
-	int64_t frame_number = clip_frame_number + clip_start_position - clip_start_frame;
-
-	return frame_number;
+	// Match Timeline::GetFrame: llround(seconds*fps)+1. Truncating Start while
+	// rounding Position shifted GetSamplesPerFrame by up to one frame and made
+	// exported audio drift relative to cuts placed against the preview.
+	const double fps = info.fps.ToDouble();
+	const int64_t clip_start_frame = static_cast<int64_t>(std::llround(start * fps)) + 1;
+	const int64_t clip_start_position = static_cast<int64_t>(std::llround(position * fps)) + 1;
+	return clip_frame_number + clip_start_position - clip_start_frame;
 }

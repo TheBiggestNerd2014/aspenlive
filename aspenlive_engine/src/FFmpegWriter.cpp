@@ -1152,8 +1152,14 @@ void FFmpegWriter::WriteHeader() {
 	if (audio_priming_samples > 0) {
 		// Leave the AAC edit list in place so players skip encoder priming
 		// instead of shifting the whole audio stream later than the video.
+		// Keep edit lists even when movflags=faststart is set for MP4.
 		oc->avoid_negative_ts = AVFMT_AVOID_NEG_TS_DISABLED;
 		av_dict_set(&dict, "use_editlist", "1", 0);
+		AVDictionaryEntry *flags = av_dict_get(dict, "movflags", NULL, 0);
+		if (flags && flags->value && !strstr(flags->value, "use_editlist")) {
+			std::string combined = std::string(flags->value) + "+use_editlist";
+			av_dict_set(&dict, "movflags", combined.c_str(), 0);
+		}
 	}
 	if (avformat_write_header(oc, &dict) != 0) {
 		Logger::Instance()->AppendDebugMethod(

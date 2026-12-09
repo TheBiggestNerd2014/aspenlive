@@ -1114,15 +1114,11 @@ int64_t FrameMapper::AdjustFrameNumber(int64_t clip_frame_number) {
 		start = parent->Start();
 	}
 
-	// Adjust start frame and position based on parent clip.
-	// This ensures the same frame # is used by mapped readers and clips,
-	// when calculating samples per frame.
-	// Thus, this prevents gaps and mismatches in # of samples.
-	int64_t clip_start_frame = (start * info.fps.ToDouble()) + 1;
-	int64_t clip_start_position = round(position * info.fps.ToDouble()) + 1;
-	int64_t frame_number = clip_frame_number + clip_start_position - clip_start_frame;
-
-	return frame_number;
+	// Match Timeline::GetFrame / Clip::adjust_timeline_framenumber (llround).
+	const double fps = info.fps.ToDouble();
+	const int64_t clip_start_frame = static_cast<int64_t>(std::llround(start * fps)) + 1;
+	const int64_t clip_start_position = static_cast<int64_t>(std::llround(position * fps)) + 1;
+	return clip_frame_number + clip_start_position - clip_start_frame;
 }
 
 // Set direction hint for the next call to GetFrame

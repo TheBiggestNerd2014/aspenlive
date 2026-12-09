@@ -14,6 +14,7 @@ from classes.direct_text import (
     default_text, new_text_style, remember_style, apply_text, new_text_clip, text_document,
     save_text_asset, TEXT_ANIMATED, evaluated_text_style, set_text_keyframe,
     editable_text_clips, reset_text_clips, paste_text_style, apply_line_spacing, corner_radius,
+    bake_text_scale,
 )
 
 
@@ -542,7 +543,21 @@ class DirectTextController(QObject):
         if clip and clip.id == self.created_clip_id and not style["text"].strip():
             self.discard()
             return
-        if (not self.clip_id and not style["text"].strip()) or (clip and style == self.original_style):
+        # Fold leftover handle-scale into the style before comparing/saving so
+        # closing never leaves font_size×scale looking huge next to the overlay.
+        scale_bake = None
+        if clip:
+            probe = copy.deepcopy(clip.data)
+            probe["direct_text"] = style
+            self.geometry(probe)
+            sx = float(self.evaluated_transforms.get("scale_x", 1.0) or 1.0)
+            sy = float(self.evaluated_transforms.get("scale_y", 1.0) or 1.0)
+            if abs(sx - 1.0) > 1e-3 or abs(sy - 1.0) > 1e-3:
+                scale_bake = bake_text_scale(
+                    probe, sx, sy, max_width=get_app().project.get("width"))
+                style = copy.deepcopy(scale_bake["direct_text"])
+        if (not self.clip_id and not style["text"].strip()) or (
+                clip and style == self.original_style and scale_bake is None):
             self.cancel(return_focus=True)
             return
         if self.clip_id and not clip:
@@ -579,6 +594,10 @@ class DirectTextController(QObject):
                         data = set_text_keyframe(data, key, style[key], self.style_frame,
                                                  auto_keyframes_enabled(self.window))
                         changed_style = True
+                if scale_bake is not None:
+                    data["scale_x"] = copy.deepcopy(scale_bake["scale_x"])
+                    data["scale_y"] = copy.deepcopy(scale_bake["scale_y"])
+                    changed_style = True
                 if changed_style:
                     self.window.timeline.update_clip_data(data, only_basic_props=False, ignore_reader=False)
                 clip_id = clip.id
@@ -603,7 +622,17 @@ class DirectTextController(QObject):
         return None
 
     def discard(self):
-        """Escape: abandon typing; a clip Tt just created is removed without history."""
+        """Escape: remove a just-created draft; keep edits when reopening a clip.
+
+        Escape on a brand-new Tt draft still cancels (no stray empty clip). On an
+        existing clip, Escape keeps the draft like Enter / click-away, so a font
+        size fix is not thrown away and the preview does not jump back to a
+        previous huge size.
+        """
+        if self.draft is not None and not (
+                self.clip_id and self.clip_id == self.created_clip_id):
+            self.finish(commit=True)
+            return
         transaction = self._creation_transaction()
         target = self.return_widget
         self.cancel(return_focus=True)

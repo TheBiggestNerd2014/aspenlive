@@ -1590,8 +1590,8 @@ void Timeline::apply_json_to_clips(Json::Value change) {
 						}
 
 						// Calculate start and end frames that this impacts, and remove those frames from the cache
-						int64_t new_starting_frame = (existing_clip->Position() * info.fps.ToDouble()) + 1;
-						int64_t new_ending_frame = ((existing_clip->Position() + existing_clip->Duration()) * info.fps.ToDouble()) + 1;
+						int64_t new_starting_frame = static_cast<int64_t>(std::llround(existing_clip->Position() * info.fps.ToDouble())) + 1;
+						int64_t new_ending_frame = static_cast<int64_t>(std::llround((existing_clip->Position() + existing_clip->Duration()) * info.fps.ToDouble())) + 1;
 						final_cache->Remove(new_starting_frame - 8, new_ending_frame + 8);
 
 						return; // effect found, don't update clip
@@ -1641,8 +1641,8 @@ void Timeline::apply_json_to_clips(Json::Value change) {
 		// Update existing clip
 		if (existing_clip) {
 			// Calculate start and end frames prior to the update
-			int64_t old_starting_frame = (existing_clip->Position() * info.fps.ToDouble()) + 1;
-			int64_t old_ending_frame = ((existing_clip->Position() + existing_clip->Duration()) * info.fps.ToDouble()) + 1;
+			int64_t old_starting_frame = static_cast<int64_t>(std::llround(existing_clip->Position() * info.fps.ToDouble())) + 1;
+			int64_t old_ending_frame = static_cast<int64_t>(std::llround((existing_clip->Position() + existing_clip->Duration()) * info.fps.ToDouble())) + 1;
 
 			// Update clip properties from JSON
 			if (visual_only) {
@@ -1668,8 +1668,8 @@ void Timeline::apply_json_to_clips(Json::Value change) {
             }
 
 			// Calculate new start and end frames after the update
-			int64_t new_starting_frame = (existing_clip->Position() * info.fps.ToDouble()) + 1;
-			int64_t new_ending_frame = ((existing_clip->Position() + existing_clip->Duration()) * info.fps.ToDouble()) + 1;
+			int64_t new_starting_frame = static_cast<int64_t>(std::llround(existing_clip->Position() * info.fps.ToDouble())) + 1;
+			int64_t new_ending_frame = static_cast<int64_t>(std::llround((existing_clip->Position() + existing_clip->Duration()) * info.fps.ToDouble())) + 1;
 
 			// Remove both the old and new ranges from the timeline cache
 			final_cache->Remove(old_starting_frame - 8, old_ending_frame + 8);
@@ -1687,8 +1687,8 @@ void Timeline::apply_json_to_clips(Json::Value change) {
 		// Remove existing clip
 		if (existing_clip) {
 			// Calculate start and end frames that this impacts, and remove those frames from the cache
-			int64_t old_starting_frame = (existing_clip->Position() * info.fps.ToDouble()) + 1;
-			int64_t old_ending_frame = ((existing_clip->Position() + existing_clip->Duration()) * info.fps.ToDouble()) + 1;
+			int64_t old_starting_frame = static_cast<int64_t>(std::llround(existing_clip->Position() * info.fps.ToDouble())) + 1;
+			int64_t old_ending_frame = static_cast<int64_t>(std::llround((existing_clip->Position() + existing_clip->Duration()) * info.fps.ToDouble())) + 1;
 
 			// RemoveClip deletes clips owned by the timeline. Read their bounds first.
 			RemoveClip(existing_clip);
@@ -1747,8 +1747,11 @@ void Timeline::apply_json_to_effects(Json::Value change, EffectBase* existing_ef
 
 	// Calculate start and end frames that this impacts, and remove those frames from the cache
 	if (!change["value"].isArray() && !change["value"]["position"].isNull()) {
-		int64_t new_starting_frame = (change["value"]["position"].asDouble() * info.fps.ToDouble()) + 1;
-		int64_t new_ending_frame = ((change["value"]["position"].asDouble() + change["value"]["end"].asDouble() - change["value"]["start"].asDouble()) * info.fps.ToDouble()) + 1;
+		const double fpsD = info.fps.ToDouble();
+		int64_t new_starting_frame = static_cast<int64_t>(std::llround(change["value"]["position"].asDouble() * fpsD)) + 1;
+		int64_t new_ending_frame = static_cast<int64_t>(std::llround(
+			(change["value"]["position"].asDouble() + change["value"]["end"].asDouble()
+			 - change["value"]["start"].asDouble()) * fpsD)) + 1;
 		final_cache->Remove(new_starting_frame - 8, new_ending_frame + 8);
 	}
 
@@ -1780,8 +1783,8 @@ void Timeline::apply_json_to_effects(Json::Value change, EffectBase* existing_ef
 		if (existing_effect) {
 
 			// Calculate start and end frames that this impacts, and remove those frames from the cache
-			int64_t old_starting_frame = (existing_effect->Position() * info.fps.ToDouble()) + 1;
-			int64_t old_ending_frame = ((existing_effect->Position() + existing_effect->Duration()) * info.fps.ToDouble()) + 1;
+			int64_t old_starting_frame = static_cast<int64_t>(std::llround(existing_effect->Position() * info.fps.ToDouble())) + 1;
+			int64_t old_ending_frame = static_cast<int64_t>(std::llround((existing_effect->Position() + existing_effect->Duration()) * info.fps.ToDouble())) + 1;
 			final_cache->Remove(old_starting_frame - 8, old_ending_frame + 8);
 
 			// Update effect properties from JSON
@@ -1794,8 +1797,8 @@ void Timeline::apply_json_to_effects(Json::Value change, EffectBase* existing_ef
 		if (existing_effect) {
 
 			// Calculate start and end frames that this impacts, and remove those frames from the cache
-			int64_t old_starting_frame = (existing_effect->Position() * info.fps.ToDouble()) + 1;
-			int64_t old_ending_frame = ((existing_effect->Position() + existing_effect->Duration()) * info.fps.ToDouble()) + 1;
+			int64_t old_starting_frame = static_cast<int64_t>(std::llround(existing_effect->Position() * info.fps.ToDouble())) + 1;
+			int64_t old_ending_frame = static_cast<int64_t>(std::llround((existing_effect->Position() + existing_effect->Duration()) * info.fps.ToDouble())) + 1;
 			final_cache->Remove(old_starting_frame - 8, old_ending_frame + 8);
 
 			// Remove effect from timeline

@@ -40,3 +40,6 @@ crash-logs/
 agent-transcripts/
 
 _text_size.txt
+_bake_probe.txt
+_iscc_text_export.txt
+_iscc_*.txt

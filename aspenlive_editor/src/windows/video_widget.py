@@ -1032,16 +1032,25 @@ class VideoWidget(_VideoWidgetBase, updates.UpdateInterface):
                 if distort_mesh:
                     self._draw_distort_mesh(painter, sw, sh, frame)
                 else:
-                    self.drawTransformHandler(
-                        painter, sx, sy, sw, sh, ox, oy,
-                        x1, y1, x2, y2,
-                        skip_origin=(
-                            is_crop
-                            or margin_box_norm is not None
-                            or tracked_object_overlay
-                        ),
-                        muted_handles=(is_crop or margin_box_norm is not None)
-                    )
+                    # Text boxes are often small; larger grips make width/font
+                    # resize reliable without hunting for a 14px square.
+                    prior_cs = self.cs
+                    if (self.transforming_clip and self.transforming_clip.data.get("direct_text")
+                            and not self.transforming_effect):
+                        self.cs = max(prior_cs, 22.0)
+                    try:
+                        self.drawTransformHandler(
+                            painter, sx, sy, sw, sh, ox, oy,
+                            x1, y1, x2, y2,
+                            skip_origin=(
+                                is_crop
+                                or margin_box_norm is not None
+                                or tracked_object_overlay
+                            ),
+                            muted_handles=(is_crop or margin_box_norm is not None)
+                        )
+                    finally:
+                        self.cs = prior_cs
 
                 # Crop origin glyph (screen space; constant size; with opacity)
                 if is_crop:
@@ -1907,6 +1916,11 @@ class VideoWidget(_VideoWidgetBase, updates.UpdateInterface):
             and getattr(self.transforming_effect_object.info, 'has_tracked_object', False)
         )
         is_crop_effect = effect_class_name == 'Crop'
+        is_direct_text = bool(
+            self.transforming_clip
+            and self.transforming_clip.data.get("direct_text")
+            and not self.transforming_effect
+        )
         if is_margin_box_effect:
             handle_uis = [h for h in handle_uis if not h["mode"].startswith('shear_') and h["mode"] != 'origin']
             non_handle_uis["outside"] = (
@@ -1919,6 +1933,9 @@ class VideoWidget(_VideoWidgetBase, updates.UpdateInterface):
                 if not h["mode"].startswith('shear_') and h["mode"] != 'origin'
             ]
             non_handle_uis["outside"] = {"mode": None, "cursor": None}
+        elif is_direct_text:
+            # Shear strips steal the left/right resize grips on tight text boxes.
+            handle_uis = [h for h in handle_uis if not h["mode"].startswith('shear_')]
 
         # Ignore any handles that were not drawn
         handle_uis = [h for h in handle_uis if h["handle"]]

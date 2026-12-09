@@ -2929,26 +2929,26 @@ AudioLocation FFmpegReader::GetAudioPTSLocation(int64_t pts) {
 	// Get the audio packet start time (in seconds)
 	double audio_seconds = (double(pts) * audio_timebase_value) + pts_offset_seconds;
 
-	// Divide by the video timebase, to get the video frame number (frame # is decimal at this point)
-	double frame = (audio_seconds * fps_value) + 1;
+	// Same clock as ConvertVideoPTStoFrame: round(seconds*fps)+1. Truncating the
+	// frame number pulled source audio one frame early, so cuts placed by ear
+	// against the preview landed after the beat in the exported file.
+	int64_t whole_frame = static_cast<int64_t>(std::llround(audio_seconds * fps_value)) + 1;
+	if (whole_frame < 1)
+		whole_frame = 1;
 
-	// Frame # as a whole number (no more decimals)
-	int64_t whole_frame = int64_t(frame);
-
-	// Remove the whole number, and only get the decimal of the frame
-	double sample_start_percentage = frame - double(whole_frame);
+	const double frame_start_seconds = double(whole_frame - 1) / fps_value;
+	const double into_frame = std::max(0.0, audio_seconds - frame_start_seconds);
+	const double sample_start_percentage = std::min(1.0, into_frame * fps_value);
 
 	// Get Samples per frame
 	int samples_per_frame = Frame::GetSamplesPerFrame(whole_frame, info.fps, info.sample_rate, info.channels);
 
 	// Calculate the sample # to start on
-	int sample_start = round(double(samples_per_frame) * sample_start_percentage);
-
-	// Protect against broken (i.e. negative) timestamps
-	if (whole_frame < 1)
-		whole_frame = 1;
+	int sample_start = int(std::llround(double(samples_per_frame) * sample_start_percentage));
 	if (sample_start < 0)
 		sample_start = 0;
+	if (sample_start >= samples_per_frame)
+		sample_start = std::max(0, samples_per_frame - 1);
 
 	// Prepare final audio packet location
 	AudioLocation location = {whole_frame, sample_start};
