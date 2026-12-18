@@ -3,7 +3,7 @@
 AspenLive is a Windows video editor based on the [OpenShot](https://www.openshot.org/) platform. It keeps the familiar docked workspace (preview, timeline, project files, titles, properties) with AspenLive’s gray-and-gold UI and `.alp` project format.
 
 **Repository:** [github.com/TheBiggestNerd2014/aspenlive](https://github.com/TheBiggestNerd2014/aspenlive)  
-**Status:** preparing **0.1** for production use (current installer builds are labeled **0.0.1**).
+**Status:** Version **0.1** officially released on November 20th, 2026.
 
 ---
 
