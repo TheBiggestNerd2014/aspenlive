@@ -56,6 +56,5 @@ Table of Contents:
    troubleshoot
    agent_cli
    developers
-   contributing
    learn_more
    glossary

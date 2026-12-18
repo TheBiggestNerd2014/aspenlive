@@ -1,0 +1,42 @@
+AspenLive changes since 6585d56 (Publish monorepo merge point).
+Plain list. Dates are commit dates.
+
+0326778  2026-12-08
+Fix text close/resize UX and export A/V frame mapping; speed up ISCC without bloating the installer.
+- Closing the in-preview text editor no longer throws away a font-size fix or leaves a huge font from leftover scale.
+- Escape on an existing text clip keeps the edit. Escape on a brand-new empty text still cancels it.
+- Outside the text editor, preview handles bake scale into the font so the letters stay sharp.
+- Export timing: clip and audio frame mapping now use the same rounding as the timeline, so cuts placed against the picture are less likely to land late after export. AAC edit lists stay on so encoder priming is skipped instead of shifting audio.
+- Installer stays on solid lzma/max (about 270MB, under 400MB). Parallel LZMA and skipping recompression of already-packed media are the speedups that do not grow the file. Dev builds can pass /DDevBuild=1 for zip.
+
+340d37e  2026-12-08
+Fix timeline edge-trim for all clips and separate in-editor text box resize from typography scale.
+- Dragging a clip edge on the timeline was broken for every clip (video, audio, text). The mouse position overwrote the clip's timeline position, so the trim math crashed and the length never changed. Transitions had the same bug. Both are fixed.
+- Inside the text editor, edge grips change the box only. Font size stays put and the words reflow.
+- Outside the editor, handle resize still changes the font size with the box.
+
+0cff696  2026-12-08
+Fix Inno FreezeSrc define so PY_EXE_DIR expands for installer packaging.
+- The installer script was not expanding the freeze folder path, so packaging failed until the define was fixed.
+
+86e21a3  2026-12-08
+Anchor in-editor text box resize to alignment so center-aligned text stays centered.
+- Width resize followed left/center/right alignment.
+- Height was forced about the vertical middle. Combined with center clip gravity this pinned the wrong edge: dragging the bottom handle grew the top and the bottom stayed put.
+
+OpenShot 4.3.0
+The engine already has the headline 4.3.0 pieces (Vulkan preview/compositing, Distort, Pitch Shift, project recovery). They were in the tree before 6585d56. They were not added again in these commits.
+
+Not committed yet (working tree after 86e21a3)
+- Bottom and top text handles move the edge you drag. Center-aligned width still grows from the middle. Left and right alignment pin that edge. Clip gravity is already centered, so the old extra upward nudge pinned the bottom and grew the top.
+- Native rebuild includes the keyframe and export frame mapping fix. Clip, timeline, audio, and the frame mapper round frame numbers the same way, so cuts stay on the frame they were placed on.
+- The startup card is drawn off-screen and copied once per frame, so it no longer flashes while the particles move.
+- Removed the upstream AUTHORS and CONTRIBUTING docs. The app name is AspenLive. Copyright notices and the OpenShot credit stay.
+- The startup window is a frameless card: the AspenLive logo, the version, The Biggest Studios, the OpenShot credit, and the gold particles from the About screen. No title bar.
+- Dragging the top or bottom of a text box grows it around the middle, the same way the side handles do for centered text.
+- Dragging the text box keeps the words you typed. Rebuilding the document from the uncommitted draft was putting the placeholder "Text" back.
+- Dragging the text box no longer opens the clip or rescales the preview image on every mouse move. The box follows the drag from the transform captured at mouse-down. Releasing the mouse snaps to the real clip and refreshes properties once.
+- Text editor outline, style bar, recording controls, timeline selection, keyframe markers, and interpolated property rows that were still blue are gold/gray.
+- A second launch focuses the window that is already starting or open instead of opening another AspenLive. The first launch shows a small "Starting AspenLive" window before the slow imports, so the second click has something to find.
+
+OpenShot 4.3.0 editor and engine features already in this tree, not added again here: Vulkan preview/compositing/encode, GPU Inspector, Distort (mesh, presets), Pitch Shift, project repair/recovery, portable project collect. This pass did not rebuild the native library, so the earlier export frame-mapping fix (0326778) is in source and not in the installed engine until a native rebuild.

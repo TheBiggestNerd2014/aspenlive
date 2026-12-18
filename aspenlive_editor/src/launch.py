@@ -87,10 +87,91 @@ QApplication = QtWidgets.QApplication
 app = None
 
 
+_instance_mutex = None
+
+
+def _focus_running_editor():
+    """Bring an already-open AspenLive window forward. Wait briefly if it is still starting."""
+    import ctypes
+    import time
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _find():
+        found = []
+
+        def _each(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            buf = ctypes.create_unicode_buffer(512)
+            user32.GetWindowTextW(hwnd, buf, 512)
+            if buf.value.endswith("AspenLive"):
+                found.append(hwnd)
+            return True
+
+        user32.EnumWindows(EnumWindowsProc(_each), 0)
+        return found
+
+    for _attempt in range(40):
+        found = _find()
+        if found:
+            hwnd = found[0]
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+            return
+        time.sleep(0.25)
+
+
+def claim_single_instance():
+    """Refuse a second editor. The first launch owns a mutex before the slow startup."""
+    global _instance_mutex
+    if os.name != "nt":
+        return True
+    if any(arg in ("--cli", "--version", "-V", "--list-languages") for arg in sys.argv[1:]):
+        return True
+    import ctypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel32.CreateMutexW(None, False, "Local\\AspenLive.Editor")
+    already = ctypes.get_last_error() == 183
+    if not handle or already:
+        if handle:
+            kernel32.CloseHandle(handle)
+        _focus_running_editor()
+        return False
+    _instance_mutex = handle
+    return True
+
+
+_startup_splash = None
+
+
+def _show_startup_splash():
+    """A frameless card before the slow imports, so a second click can find this process."""
+    global _startup_splash
+    if os.name != "nt" or _startup_splash:
+        return
+    from classes.startup_splash import StartupSplash
+    splash = StartupSplash()
+    splash.show()
+    _startup_splash = splash
+
+
+def _hide_startup_splash():
+    global _startup_splash
+    splash = _startup_splash
+    _startup_splash = None
+    if splash is not None:
+        splash.close()
+
+
 def main():
     """"Initialize settings (not implemented) and create main window/application."""
 
     global app
+
+    if not claim_single_instance():
+        sys.exit(0)
 
     # Configure argument handling for commandline launches
     parser = argparse.ArgumentParser(description='AspenLive version ' + info.SETUP['version'])
@@ -184,6 +265,7 @@ def main():
 
     # Create paths before importing modules which initialize the file logger.
     info.setup_userdirs()
+    _show_startup_splash()
 
     from classes import logger_libopenshot
     logger_libopenshot.configure(initialize=True)
@@ -204,10 +286,11 @@ def main():
     try:
         app = OpenShotApp(argv)
     except Exception:
+        _hide_startup_splash()
         app.show_errors()
 
     # Setup Qt application details
-    app.setApplicationName('openshot')
+    app.setApplicationName('AspenLive')
     app.setApplicationVersion(info.VERSION)
     try:
         # Qt 5.7+ only
@@ -216,7 +299,11 @@ def main():
         pass
 
     # Launch GUI and start event loop
-    if app.gui():
+    try:
+        started = app.gui()
+    finally:
+        _hide_startup_splash()
+    if started:
         if hasattr(app, "exec") and callable(app.exec):
             exit_code = app.exec()
         elif hasattr(app, "exec_") and callable(app.exec_):

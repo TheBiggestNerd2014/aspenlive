@@ -39,6 +39,11 @@ class CosmicDuskTimelineTheme(HumanityDarkTimelineTheme):
         self.waveform_color = QColor("#d4b36a")
         self.waveform_peak_color = QColor(212, 179, 106, 128)
         self.clip_selected = QColor("#e0c27a")
+        self.selection = QColor(196, 161, 90, 90)
+        self.selection_border = QColor(196, 161, 90, 180)
+        self.keyframe_panel_curve_color = QColor("#c4a15a")
+        self.keyframe_panel_marker_fill = QColor("#c4a15a")
+        self.keyframe_panel_marker_border = QColor("#e0c27a")
 
         self.background             = QColor("#16181a")
         self.background2            = QColor()
@@ -50,9 +55,6 @@ class CosmicDuskTimelineTheme(HumanityDarkTimelineTheme):
         self.keyframe_inactive_opacity       = 0.5
         self.keyframe_panel_property_bg      = QColor()
         self.keyframe_panel_row_border_color = QColor()
-        self.keyframe_panel_curve_color      = QColor()
-        self.keyframe_panel_marker_fill      = QColor()
-        self.keyframe_panel_marker_border    = QColor()
 
         # ── Clip ──────────────────────────────────────────────────────────
         self.clip.background    = QColor("#1c1f22")

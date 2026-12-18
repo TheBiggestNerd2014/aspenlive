@@ -94,13 +94,13 @@ QLabel#lblMissingFilePath {
 }
 
 QFrame#recordingCard {
-    background-color: rgba(20, 31, 48, 190);
-    border: 1px solid rgba(70, 134, 230, 110);
+    background-color: rgba(28, 31, 34, 190);
+    border: 1px solid rgba(196, 161, 90, 110);
     border-radius: 8px;
 }
 QFrame#recordingCard[checked="true"] {
     border: 2px solid #d4b36a;
-    background-color: rgba(26, 58, 105, 170);
+    background-color: rgba(46, 42, 32, 170);
 }
 QFrame#recordingCard[available="false"] {
     border: 1px solid rgba(80, 91, 110, 90);
@@ -120,12 +120,12 @@ QLabel#recordingCardSubtitle {
     font-size: 11px;
 }
 QFrame#recordingSection {
-    background-color: rgba(13, 24, 38, 165);
-    border: 1px solid rgba(83, 105, 134, 95);
+    background-color: rgba(22, 24, 26, 165);
+    border: 1px solid rgba(106, 101, 92, 95);
     border-radius: 8px;
 }
 QFrame#recordingSection[active="true"] {
-    border: 1px solid rgba(70, 141, 255, 125);
+    border: 1px solid rgba(212, 179, 106, 160);
 }
 QFrame#recordingSection[active="false"] {
     color: #8e887c;
@@ -154,11 +154,11 @@ QPushButton#recordingAdvancedLink:disabled {
     text-decoration: none;
 }
 QPushButton#recordingSegment {
-    border: 1px solid rgba(83, 105, 134, 120);
+    border: 1px solid rgba(106, 101, 92, 140);
     border-radius: 6px;
     padding: 7px 10px;
     color: #e4dfd4;
-    background-color: rgba(14, 25, 40, 170);
+    background-color: rgba(28, 31, 34, 170);
 }
 QPushButton#recordingSegment[position="left"] {
     border-top-right-radius: 0;
@@ -172,7 +172,7 @@ QPushButton#recordingSegment[position="right"] {
 QPushButton#recordingSegment:checked {
     color: #d4cbb8;
     border: 1px solid #d4b36a;
-    background-color: rgba(40, 94, 170, 135);
+    background-color: rgba(92, 74, 40, 160);
 }
 
 QWidget#Simple, QWidget#Advanced, QWidget#exportResult, QWidget#PreferencePanel {
@@ -389,8 +389,8 @@ QDialog#sourcePreviewDialog QToolButton:pressed {
 }
 
 QFrame#textStyleBar {
-    background-color: rgba(25, 35, 50, 238);
-    border: 1px solid rgba(83, 105, 134, 150);
+    background-color: rgba(28, 31, 34, 238);
+    border: 1px solid rgba(196, 161, 90, 160);
     border-radius: 8px;
     qproperty-iconColor: #e7e2d6;
 }
@@ -404,7 +404,7 @@ QFrame#textStyleBar QToolButton:hover {
     background-color: #2e3236;
 }
 QFrame#textStyleBar QToolButton:checked {
-    background-color: rgba(40, 94, 170, 150);
+    background-color: rgba(196, 161, 90, 70);
     border: 1px solid #d4b36a;
 }
 QFrame#textStyleBar QComboBox,
@@ -418,7 +418,7 @@ QFrame#textStyleBar QSpinBox {
     padding-right: 20px;
 }
 QFrame#textStyleDivider {
-    background-color: rgba(83, 105, 134, 150);
+    background-color: rgba(106, 101, 92, 160);
     border: none;
 }
 

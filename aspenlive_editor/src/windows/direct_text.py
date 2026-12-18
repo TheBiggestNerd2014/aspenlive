@@ -139,6 +139,7 @@ class TextPreviewView(QGraphicsView):
                     "location_x": copy.deepcopy(owner.original["location_x"]),
                     "location_y": copy.deepcopy(owner.original["location_y"]),
                     "floor": owner.box_height_floor,
+                    "basis": owner.drag_basis(),
                 }
                 event.accept()
                 return
@@ -169,6 +170,9 @@ class TextPreviewView(QGraphicsView):
         if self._box_mode and event.button() == Qt.LeftButton:
             self._box_mode = None
             self._box_origin = None
+            if self.owner is not None:
+                self.owner.update_geometry()
+                self.owner.refresh_properties()
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -198,7 +202,7 @@ class TextPreviewView(QGraphicsView):
         # Box outline + grips: resize here changes the frame only, not the font.
         painter.save()
         painter.setTransform(owner.proxy.sceneTransform())
-        pen = QPen(QColor("#66baff"), 1, Qt.DashLine)
+        pen = QPen(QColor("#c4a15a"), 1, Qt.DashLine)
         pen.setCosmetic(True)
         painter.setPen(pen)
         painter.setBrush(Qt.NoBrush)
@@ -578,9 +582,9 @@ class DirectTextController(QObject):
     def resize_edit_box(self, mode, local, origin):
         """Widen/tall the frame in the editor without changing font size.
 
-        Placement follows alignment: center keeps the box centered, left keeps
-        the left edge, right keeps the right edge. Height always grows from
-        the vertical center so the letters do not jump upward or downward.
+        Side grips follow alignment: center grows from the middle, left keeps
+        the left edge, right keeps the right edge. Top and bottom do the same
+        around the vertical middle, so both edges move.
         """
         if self.draft is None or not isinstance(origin, dict):
             return
@@ -601,12 +605,18 @@ class DirectTextController(QObject):
             new_h = max(32, min(project_h, int(round(old_h + (y - start_y)))))
 
         # Reflow at the new width first so wrapping can change height.
+        # Keep the words the user is typing. draft["text"] is still the
+        # original ("Text") until the edit is committed, and rebuilding the
+        # document from it wipes the editor.
+        self.draft["text"] = self.editor.toPlainText()
+        width_changed = new_w != self.draft.get("width")
         self.draft["width"] = new_w
         if height_drag:
             self.box_height_floor = new_h
         cursor = self.editor.textCursor()
         self.editor.blockSignals(True)
-        text_document(self.draft, self.editor.document())
+        if width_changed:
+            self.editor.document().setTextWidth(new_w)
         content_h = int(self.editor.document().size().height() + 1)
         if self.box_height_floor is not None:
             self.draft["height"] = max(content_h, int(self.box_height_floor))
@@ -617,39 +627,90 @@ class DirectTextController(QObject):
         self.editor.blockSignals(False)
         self.editor.setTextCursor(cursor)
 
+        # Clip gravity is center, so a size change already grows around the middle.
+        # A horizontal nudge only pins the aligned edge. Height stays centered,
+        # matching a centered side drag: the opposite edge moves too.
         dw = float(new_w - old_w)
         dh = float(final_h - old_h)
         align = self.draft.get("alignment", "center")
-        if align == "center":
-            shift_x = -dw * 0.5
+        if align == "left":
+            shift_x = dw * 0.5
         elif align == "right":
-            shift_x = -dw
+            shift_x = -dw * 0.5
         else:
-            # Left-aligned: left edge stays put unless the left grip moves it.
-            shift_x = float(old_w - new_w) if mode in ("left", "top_left", "bottom_left") else 0.0
-        shift_y = -dh * 0.5
+            shift_x = 0.0
+        shift_y = 0.0
 
-        # Restore press-time placement, then apply this frame's anchor shift once.
         self.original["location_x"] = copy.deepcopy(origin["location_x"])
         self.original["location_y"] = copy.deepcopy(origin["location_y"])
         if shift_x or shift_y:
-            self._shift_edit_origin(shift_x, shift_y)
-        self.update_geometry()
-        self.refresh_properties()
+            self._shift_edit_origin(shift_x, shift_y, origin.get("basis"))
+        self._place_drag_proxy(origin.get("basis"), dw, dh, shift_x, shift_y)
 
-    def _shift_edit_origin(self, dx_local, dy_local):
+    def _place_drag_proxy(self, basis, dw, dh, shift_x, shift_y):
+        """Move the editor from the drag-start transform. Release snaps to the clip."""
+        size = QSizeF(self.editor.size())
+        self.proxy.setMinimumSize(size)
+        self.proxy.setMaximumSize(size)
+        self.proxy.resize(size)
+        if not basis or "ox" not in basis:
+            self.update_geometry()
+            return
+        # Gravity already grows around the middle. shift_* pins the dragged edge.
+        local_dx = (-float(dw) * 0.5) + float(shift_x)
+        local_dy = (-float(dh) * 0.5) + float(shift_y)
+        screen_x = local_dx * basis["ax"] + local_dy * basis["bx"]
+        screen_y = local_dx * basis["ay"] + local_dy * basis["by"]
+        from qt_api import QTransform
+        self.proxy.setTransform(QTransform(
+            basis["ax"], basis["ay"], basis["bx"], basis["by"],
+            basis["ox"] + screen_x, basis["oy"] + screen_y,
+        ))
+        self.view.viewport().update()
+        self.toolbar.place(self.proxy.sceneBoundingRect().toAlignedRect())
+
+    def drag_basis(self):
+        """Screen movement of one local pixel, captured once per drag."""
+        data = copy.deepcopy(self.original)
+        data["direct_text"] = copy.deepcopy(self.draft)
+        transform = self.geometry(data)
+        viewport = self.preview.centeredViewport(self.preview.width(), self.preview.height())
+        origin = transform.map(QPointF(0, 0))
+        right = transform.map(QPointF(100, 0))
+        down = transform.map(QPointF(0, 100))
+        return {
+            "ax": (right.x() - origin.x()) / 100.0,
+            "ay": (right.y() - origin.y()) / 100.0,
+            "bx": (down.x() - origin.x()) / 100.0,
+            "by": (down.y() - origin.y()) / 100.0,
+            "ox": origin.x(),
+            "oy": origin.y(),
+            "vw": max(viewport.width(), 1),
+            "vh": max(viewport.height(), 1),
+        }
+
+    def _shift_edit_origin(self, dx_local, dy_local, basis=None):
         """Nudge clip location so a local box-origin shift stays on screen."""
         if not dx_local and not dy_local:
             return
-        before_data = copy.deepcopy(self.original)
-        before_data["direct_text"] = copy.deepcopy(self.draft)
-        before = self.geometry(before_data).map(QPointF(0, 0))
-        after = self.geometry(before_data).map(QPointF(dx_local, dy_local))
-        viewport = self.preview.centeredViewport(self.preview.width(), self.preview.height())
-        for key, delta, dimension in (
-            ("location_x", after.x() - before.x(), viewport.width()),
-            ("location_y", after.y() - before.y(), viewport.height()),
-        ):
+        if basis:
+            screen_x = dx_local * basis["ax"] + dy_local * basis["bx"]
+            screen_y = dx_local * basis["ay"] + dy_local * basis["by"]
+            deltas = (
+                ("location_x", screen_x, basis["vw"]),
+                ("location_y", screen_y, basis["vh"]),
+            )
+        else:
+            before_data = copy.deepcopy(self.original)
+            before_data["direct_text"] = copy.deepcopy(self.draft)
+            before = self.geometry(before_data).map(QPointF(0, 0))
+            after = self.geometry(before_data).map(QPointF(dx_local, dy_local))
+            viewport = self.preview.centeredViewport(self.preview.width(), self.preview.height())
+            deltas = (
+                ("location_x", after.x() - before.x(), viewport.width()),
+                ("location_y", after.y() - before.y(), viewport.height()),
+            )
+        for key, delta, dimension in deltas:
             if abs(delta) < 1e-6:
                 continue
             points = self.original[key]["Points"]

@@ -1576,7 +1576,7 @@ class PropertiesModel(updates.UpdateInterface):
             if keyframe and points > 1:
                 col.setBackground(QColor("green"))  # Highlight keyframe background
             elif points > 1:
-                col.setBackground(QColor(42, 130, 218))  # Highlight interpolated value background
+                col.setBackground(QColor(196, 161, 90))  # Highlight interpolated value background
             if readonly or type in ["color", "font", "caption"] or choices or label == "Track":
                 col.setFlags(Qt.ItemIsEnabled)
             else:
@@ -1648,7 +1648,7 @@ class PropertiesModel(updates.UpdateInterface):
                 if keyframe:
                     col.setBackground(QColor("green"))  # Highlight keyframe background
                 else:
-                    col.setBackground(QColor(42, 130, 218))  # Highlight interpolated value background
+                    col.setBackground(QColor(196, 161, 90))  # Highlight interpolated value background
 
             if type == "color":
                 # Color needs to be handled special
@@ -1688,7 +1688,7 @@ class PropertiesModel(updates.UpdateInterface):
             if keyframe and points > 1:
                 col.setBackground(QColor("green"))  # Highlight keyframe background
             elif points > 1:
-                col.setBackground(QColor(42, 130, 218))  # Highlight interpolated value background
+                col.setBackground(QColor(196, 161, 90))  # Highlight interpolated value background
             else:
                 col.setBackground(QBrush())
 
@@ -1759,7 +1759,7 @@ class PropertiesModel(updates.UpdateInterface):
                 if keyframe:
                     col.setBackground(QColor("green"))  # Highlight keyframe background
                 else:
-                    col.setBackground(QColor(42, 130, 218))  # Highlight interpolated value background
+                    col.setBackground(QColor(196, 161, 90))  # Highlight interpolated value background
 
             else:
                 # clear background color
